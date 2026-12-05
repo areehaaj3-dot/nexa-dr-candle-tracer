@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>Nexa DR Candle Tracker</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="brand-mark">N</div>
+    <div><h1>Nexa DR Candle Tracker</h1><p>Educational market dashboard</p></div>
+  </header>
+
+  <main>
+    <section class="toolbar panel">
+      <label for="timeframe">Timeframe</label>
+      <select id="timeframe">
+        <option value="1m">1 minute</option><option value="5m">5 minutes</option>
+        <option value="15m">15 minutes</option><option value="1h">1 hour</option>
+        <option value="4h">4 hours</option>
+      </select>
+      <button id="refresh">Refresh demo</button>
+    </section>
+
+    <section class="grid">
+      <article class="panel price-card">
+        <span class="muted">Demo price</span>
+        <strong id="price">1.08420</strong>
+        <span class="muted" id="change">Sample data · not live</span>
+      </article>
+      <article class="panel">
+        <span class="muted">Trend reading</span>
+        <strong id="trend" class="status wait">WAIT</strong>
+        <span class="muted" id="trendNote">Waiting for demo calculation</span>
+      </article>
+      <article class="panel">
+        <span class="muted">Candle countdown</span>
+        <strong id="timer">--:--</strong>
+        <span class="muted">Demo timer only</span>
+      </article>
+    </section>
+
+    <section class="panel">
+      <div class="section-head"><h2>Demo candle chart</h2><span class="pill">SIMULATED</span></div>
+      <div class="chart-wrap"><canvas id="chart" aria-label="Simulated candle chart"></canvas></div>
+      <div class="legend"><span><i class="up"></i> Up candle</span><span><i class="down"></i> Down candle</span><span>EMA 9 / EMA 21</span></div>
+    </section>
+
+    <section class="grid metrics">
+      <article class="panel"><span class="muted">EMA 9</span><strong id="ema9">—</strong></article>
+      <article class="panel"><span class="muted">EMA 21</span><strong id="ema21">—</strong></article>
+      <article class="panel"><span class="muted">RSI 14</span><strong id="rsi">—</strong></article>
+    </section>
+
+    <section class="grid">
+      <article class="panel"><h2>Support</h2><strong id="support">—</strong><p class="muted">Recent demo swing low</p></article>
+      <article class="panel"><h2>Resistance</h2><strong id="resistance">—</strong><p class="muted">Recent demo swing high</p></article>
+    </section>
+
+    <section class="panel explanation">
+      <h2>How to read this</h2>
+      <p><b>Bullish:</b> EMA 9 is above EMA 21 and RSI is above 50.</p>
+      <p><b>Bearish:</b> EMA 9 is below EMA 21 and RSI is below 50.</p>
+      <p><b>Wait:</b> the indicators disagree or conditions are unclear.</p>
+      <p class="notice">This app currently uses generated demo candles, not a live broker feed. It does not predict the next candle or provide trade instructions. Use it for learning and simulated practice only.</p>
+    </section>
+  </main>
+  <footer> NEXA · Demo learning tool · No live trading connection </footer>
+  <script src="app.js"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
+    }
+  </script>
+</body>
+</html>
