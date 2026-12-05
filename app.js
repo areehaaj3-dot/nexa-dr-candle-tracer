@@ -1,40 +1,18 @@
 const $=id=>document.getElementById(id);
-let candles=[];
-function makeData(){
-  const tf=$("timeframe").value;
-  const seed={ "1m":1.0842,"5m":1.0915,"15m":1.1024,"1h":1.0768,"4h":1.1210 }[tf];
-  let p=seed; candles=[];
-  for(let i=0;i<48;i++){
-    const drift=Math.sin(i*.42)*.00012+(Math.random()-.49)*.00032;
-    const open=p, close=p+drift, high=Math.max(open,close)+Math.random()*.00018, low=Math.min(open,close)-Math.random()*.00018;
-    candles.push({open,close,high,low}); p=close;
-  }
-  render();
+let chart, candleSeries, ws, bars=[], lastPrice=0, emaFast=null, emaSlow=null;
+const groups=["Trend (10)","Momentum (10)","Volatility (8)","Volume (7)","Candlestick patterns (8)","Support & resistance (7)","Multi-timeframe context (5)"];
+$("checkerList").innerHTML=groups.map(x=>`<span>${x}</span>`).join("");
+function initChart(){chart=LightweightCharts.createChart($("chart"),{layout:{background:{color:"#121d2e"},textColor:"#c5d1e3"},grid:{vertLines:{color:"#233047"},horzLines:{color:"#233047"}},rightPriceScale:{borderColor:"#34445b"},timeScale:{borderColor:"#34445b",timeVisible:true}});candleSeries=chart.addCandlestickSeries({upColor:"#20b486",downColor:"#e05c69",borderVisible:false,wickUpColor:"#20b486",wickDownColor:"#e05c69"});new ResizeObserver(()=>chart.applyOptions({width:$("chart").clientWidth})).observe($("chart"));}
+function ema(values,period){if(values.length<period)return null;let k=2/(period+1),v=values.slice(0,period).reduce((a,b)=>a+b,0)/period;for(let i=period;i<values.length;i++)v=values[i]*k+v*(1-k);return v}
+function rsi(values,n=14){if(values.length<n+1)return null;let gains=0,loss=0;for(let i=values.length-n;i<values.length;i++){let d=values[i]-values[i-1];if(d>0)gains+=d;else loss-=d}if(loss===0)return 100;return 100-100/(1+(gains/n)/(loss/n))}
+function updateStats(){let closes=bars.map(x=>x.close),a=ema(closes,9),b=ema(closes,21),r=rsi(closes);$("ema9").textContent=a?a.toFixed(4):"—";$("ema21").textContent=b?b.toFixed(4):"—";$("rsi").textContent=r?r.toFixed(1):"—";let msg="Waiting for enough candles.";if(a&&b&&r!==null){msg=a>b&&r>=50?"Recent indicators show upward momentum; this is an observation, not a trade instruction.":a<b&&r<=50?"Recent indicators show downward momentum; this is an observation, not a trade instruction.":"Indicators are mixed; market direction is unclear."} $("observation").textContent=msg;}
+function connect(){if(ws)ws.close();if($("market").value!=="crypto"){$("connection").textContent="Forex feed not configured";$("feed").textContent="API provider required";$("hint").textContent="Choose a forex provider and connect its API. This project does not contain a forex live feed.";return}
+let symbol=$("symbol").value.toLowerCase(), interval=$("interval").value;bars=[];candleSeries.setData([]);$("connection").textContent="Connecting…";$("chartStatus").textContent="Loading candles";
+fetch(`https://api.binance.com/api/v3/klines?symbol=${symbol.toUpperCase()}&interval=${interval}&limit=300`).then(r=>{if(!r.ok)throw Error("Market history unavailable");return r.json()}).then(data=>{bars=data.map(k=>({time:Math.floor(k[0]/1000),open:+k[1],high:+k[2],low:+k[3],close:+k[4]}));candleSeries.setData(bars);updateStats();$("chartStatus").textContent="Historical candles loaded";}).catch(()=>{$("chartStatus").textContent="Could not load candles";});
+ws=new WebSocket(`wss://stream.binance.com:9443/ws/${symbol}@kline_${interval}`);
+ws.onopen=()=>{$("connection").textContent="Crypto stream connected";$("feed").textContent="Binance public stream";};
+ws.onmessage=e=>{let k=JSON.parse(e.data).k,bar={time:Math.floor(k.t/1000),open:+k.o,high:+k.h,low:+k.l,close:+k.c};lastPrice=bar.close;$("price").textContent=lastPrice.toLocaleString(undefined,{maximumFractionDigits:6});bars[bars.length-1]?.time===bar.time?bars[bars.length-1]=bar:bars.push(bar);if(bars.length>500)bars.shift();candleSeries.update(bar);updateStats();$("chartStatus").textContent="Live candle updating";};
+ws.onerror=()=>{$("connection").textContent="Connection error";$("chartStatus").textContent="Feed connection failed";};ws.onclose=()=>{if($("market").value==="crypto")$("connection").textContent="Stream disconnected";};
 }
-function ema(values,period){let k=2/(period+1),v=values[0];for(let i=1;i<values.length;i++)v=values[i]*k+v*(1-k);return v}
-function rsi(values,period=14){let gains=0,losses=0;for(let i=values.length-period;i<values.length;i++){let d=values[i]-values[i-1];if(d>0)gains+=d;else losses-=d}if(losses===0)return 100;let rs=(gains/period)/(losses/period);return 100-100/(1+rs)}
-function render(){
- const closes=candles.map(c=>c.close), last=closes.at(-1), e9=ema(closes,9),e21=ema(closes,21),rv=rsi(closes);
- $("price").textContent=last.toFixed(5);$("ema9").textContent=e9.toFixed(5);$("ema21").textContent=e21.toFixed(5);$("rsi").textContent=rv.toFixed(1);
- const bullish=e9>e21&&rv>50,bearish=e9<e21&&rv<50;
- const t=$("trend");t.textContent=bullish?"BULLISH":bearish?"BEARISH":"WAIT";t.className="status "+(bullish?"bull":bearish?"bear":"wait");
- $("trendNote").textContent=bullish?"Demo indicators lean upward":bearish?"Demo indicators lean downward":"Indicators are mixed";
- $("support").textContent=Math.min(...candles.slice(-12).map(c=>c.low)).toFixed(5);
- $("resistance").textContent=Math.max(...candles.slice(-12).map(c=>c.high)).toFixed(5);
- $("change").textContent="Sample data · not live";
- drawChart();
-}
-function drawChart(){
- const canvas=$("chart"),rect=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
- canvas.width=rect.width*dpr;canvas.height=rect.height*dpr;
- const ctx=canvas.getContext("2d");ctx.scale(dpr,dpr);
- const w=rect.width,h=rect.height,pad=12;
- const min=Math.min(...candles.map(c=>c.low)),max=Math.max(...candles.map(c=>c.high)),range=max-min||1;
- const y=v=>h-pad-(v-min)/range*(h-pad*2),step=(w-pad*2)/candles.length;
- ctx.strokeStyle="#263449";ctx.lineWidth=1;
- for(let i=0;i<4;i++){let yy=pad+i*(h-pad*2)/3;ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(w,yy);ctx.stroke()}
- candles.forEach((c,i)=>{let x=pad+i*step+step/2,up=c.close>=c.open;ctx.strokeStyle=up?"#4ade80":"#fb7185";ctx.fillStyle=ctx.strokeStyle;ctx.beginPath();ctx.moveTo(x,y(c.high));ctx.lineTo(x,y(c.low));ctx.stroke();let top=Math.min(y(c.open),y(c.close)),bh=Math.max(2,Math.abs(y(c.open)-y(c.close)));ctx.fillRect(x-step*.28,top,step*.56,bh)});
-}
-$("refresh").addEventListener("click",makeData);$("timeframe").addEventListener("change",makeData);
-function timer(){let seconds=60-(Math.floor(Date.now()/1000)%60);$("timer").textContent="00:"+String(seconds).padStart(2,"0")}
-setInterval(timer,250);timer();makeData();window.addEventListener("resize",drawChart);
+initChart();$("market").addEventListener("change",()=>{let forex=$("market").value==="forex";$("symbol").innerHTML=forex?'<option>EUR/USD</option><option>GBP/USD</option><option>USD/JPY</option>':'<option value="BTCUSDT">BTC / USDT</option><option value="ETHUSDT">ETH / USDT</option><option value="SOLUSDT">SOL / USDT</option>';connect()});$("symbol").addEventListener("change",connect);$("interval").addEventListener("change",connect);connect();
+if("serviceWorker"in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
